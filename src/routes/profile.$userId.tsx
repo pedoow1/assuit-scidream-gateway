@@ -10,6 +10,7 @@ import { Loader2, ArrowLeft, UserPlus, UserCheck, UserX, Clock3, MessageCircle }
 import { sendFriendNotification } from "@/hooks/use-notifications";
 import { RatingBadge } from "@/components/RatingBadge";
 import { SummariesSection } from "@/components/SummariesSection";
+import { TeachChannelSection } from "@/components/TeachChannelSection";
 
 const db = supabase as any;
 
@@ -291,6 +292,7 @@ function PublicProfilePage() {
           )}
         </div>
 
+        <TeachChannelSection userId={target.id} own={isOwnProfile} />
         <SummariesSection userId={target.id} own={isOwnProfile} />
       </div>
     </div>
