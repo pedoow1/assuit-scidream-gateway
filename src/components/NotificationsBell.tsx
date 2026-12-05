@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Bell, AtSign, UserPlus, Megaphone, UserCheck } from "lucide-react";
+import { Bell, AtSign, UserPlus, Megaphone, UserCheck, BookOpen } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +24,7 @@ function iconFor(type: NotificationType) {
   if (type === "mention") return <AtSign className="h-4 w-4 text-accent" />;
   if (type === "friend_request") return <UserPlus className="h-4 w-4 text-accent" />;
   if (type === "friend_accept") return <UserCheck className="h-4 w-4 text-accent" />;
+  if (type === "new_lecture") return <BookOpen className="h-4 w-4 text-accent" />;
   return <Megaphone className="h-4 w-4 text-accent" />;
 }
 
@@ -56,6 +57,12 @@ export function NotificationsBell({ userId }: { userId: string | null | undefine
       }
     } else if (n.type === "announcement") {
       navigate({ to: "/announcements" });
+    } else if (n.type === "new_lecture") {
+      if (n.actor_id) {
+        navigate({ to: "/profile/$userId", params: { userId: n.actor_id } });
+      } else {
+        navigate({ to: "/teach" });
+      }
     }
   }
 
@@ -87,7 +94,7 @@ export function NotificationsBell({ userId }: { userId: string | null | undefine
           )}
         </div>
         <Tabs value={tab} onValueChange={(v) => setTab(v as any)} dir="rtl">
-          <TabsList className="grid w-full grid-cols-4 rounded-none bg-transparent px-2 pt-2">
+          <TabsList className="grid w-full grid-cols-5 rounded-none bg-transparent px-2 pt-2">
             <TabsTrigger value="all" className="text-[11px]">
               الكل
             </TabsTrigger>
@@ -101,6 +108,9 @@ export function NotificationsBell({ userId }: { userId: string | null | undefine
             </TabsTrigger>
             <TabsTrigger value="announcement" className="relative text-[11px]">
               إعلانات {unreadByType("announcement") > 0 && <span className="mr-1 h-1.5 w-1.5 rounded-full bg-accent" />}
+            </TabsTrigger>
+            <TabsTrigger value="new_lecture" className="relative text-[11px]">
+              شروحات {unreadByType("new_lecture") > 0 && <span className="mr-1 h-1.5 w-1.5 rounded-full bg-accent" />}
             </TabsTrigger>
           </TabsList>
           <TabsContent value={tab} className="m-0 max-h-80 overflow-y-auto p-1.5">
