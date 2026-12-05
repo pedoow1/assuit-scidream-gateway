@@ -18,6 +18,7 @@ import {
   MessagesSquare,
   Timer,
   LifeBuoy,
+  Video,
 } from "lucide-react";
 import { useAuth, isAdminRole, isSubjectStaffRole } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,6 +59,12 @@ const QUICK: { icon: typeof BookOpen; label: string; color: string; to?: string 
     label: "المنشورات",
     color: "from-rose/50 to-cosmic/50",
     to: "/community",
+  },
+  {
+    icon: Video,
+    label: "شروحات",
+    color: "from-gold/50 to-rose/40",
+    to: "/teach",
   },
 ];
 
