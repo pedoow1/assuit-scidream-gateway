@@ -81,7 +81,7 @@ function AdminPage() {
       </header>
 
       <main className="relative z-10 mx-auto max-w-7xl px-6 py-8">
-        <div className="flex gap-2 border-b border-border">
+        <div className="flex gap-2 overflow-x-auto border-b border-border [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabBtn active={tab === "verification"} onClick={() => setTab("verification")}>
             مراجعة الطلاب
           </TabBtn>
@@ -133,7 +133,7 @@ function TabBtn({
   return (
     <button
       onClick={onClick}
-      className={`relative -mb-px px-4 py-2.5 text-sm font-medium transition ${
+      className={`relative -mb-px shrink-0 whitespace-nowrap px-4 py-2.5 text-sm font-medium transition ${
         active ? "text-foreground" : "text-foreground/75 hover:text-foreground"
       }`}
     >
