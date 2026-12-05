@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { mu, useB2Urls } from "@/lib/b2";
+import { useAuth } from "@/lib/auth";
+import { ProtectedVideo } from "@/components/ProtectedVideo";
 
 // RPCs/tables for the "شروحات" module aren't in the generated types yet.
 const db = supabase as any;
@@ -178,6 +180,8 @@ function LectureViewModal({
   onChanged: () => void;
 }) {
   useB2Urls();
+  const { user, profile } = useAuth();
+  const watermarkText = profile?.full_name || user?.email || "طالب";
   const [data, setData] = useState<any | null | undefined>(undefined); // undefined = بيحمّل
   const [unlocking, setUnlocking] = useState(false);
 
@@ -256,7 +260,7 @@ function LectureViewModal({
             ) : (
               <>
                 {data.video_ref && (
-                  <video key={data.video_ref} src={mu(data.video_ref)} controls className="w-full rounded-xl bg-black" />
+                  <ProtectedVideo key={data.video_ref} src={mu(data.video_ref)} watermarkText={watermarkText} />
                 )}
                 {(data.links ?? []).length > 0 && (
                   <div className="space-y-1.5">
