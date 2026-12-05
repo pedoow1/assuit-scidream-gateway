@@ -4,7 +4,7 @@ import { playNotificationSound } from "@/lib/sounds";
 
 const db = supabase as any;
 
-export type NotificationType = "mention" | "friend_request" | "friend_accept" | "announcement";
+export type NotificationType = "mention" | "friend_request" | "friend_accept" | "announcement" | "new_lecture";
 
 export interface AppNotification {
   id: string;
