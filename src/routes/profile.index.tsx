@@ -14,6 +14,7 @@ import { getSoundsEnabled, setSoundsEnabled } from "@/lib/sounds";
 import { uploadToB2 } from "@/lib/b2";
 import { RatingBadge } from "@/components/RatingBadge";
 import { SummariesSection } from "@/components/SummariesSection";
+import { TeachChannelSection } from "@/components/TeachChannelSection";
 
 const db = supabase as any;
 
@@ -289,6 +290,7 @@ function MyProfilePage() {
           </div>
         </div>
 
+        <TeachChannelSection userId={user.id} own />
         <SummariesSection userId={user.id} own />
       </div>
     </div>
