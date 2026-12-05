@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 export type B2Kind =
   | "group-media" | "dm-media"
   | "avatar" | "group-avatar" | "announcement"
-  | "id-card" | "receipt" | "subject-file" | "course-file";
+  | "id-card" | "receipt" | "subject-file" | "course-file"
+  | "lecture-media";
 const R2 = "r2://";
 const B2 = "b2://";
 const fnFor = (ref: string) => (ref.startsWith(B2) ? "b2-storage" : "r2-storage");
