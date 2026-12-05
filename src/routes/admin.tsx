@@ -18,6 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { StarsBackground } from "@/components/IntroSequence";
 import { Logo } from "@/components/Logo";
 import { BigBossPanel } from "@/components/BigBossPanel";
+import { TeachAdminPanel } from "@/components/TeachAdminPanel";
 import { resolveFileUrl } from "@/lib/b2";
 
 export const Route = createFileRoute("/admin")({
@@ -25,7 +26,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type Tab = "verification" | "staff" | "admins" | "applications" | "control";
+type Tab = "verification" | "staff" | "admins" | "applications" | "control" | "teach";
 
 const OWNER_EMAIL = "abdalahkotp31@gmail.com";
 
@@ -96,6 +97,11 @@ function AdminPage() {
             </TabBtn>
           )}
           {isSuper && (
+            <TabBtn active={tab === "teach"} onClick={() => setTab("teach")}>
+              شروحات
+            </TabBtn>
+          )}
+          {isSuper && (
             <TabBtn active={tab === "control"} onClick={() => setTab("control")}>
               التحكم الكامل
             </TabBtn>
@@ -107,6 +113,7 @@ function AdminPage() {
           {tab === "staff" && <StaffApplicationsTab />}
           {tab === "applications" && <ApplicationsTab />}
           {tab === "admins" && isSuper && <AdminsTab />}
+          {tab === "teach" && isSuper && <TeachAdminPanel />}
           {tab === "control" && isSuper && <BigBossPanel />}
         </div>
       </main>
