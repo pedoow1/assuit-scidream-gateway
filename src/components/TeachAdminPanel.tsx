@@ -13,8 +13,12 @@ import {
   CheckCircle2,
   RefreshCw,
   X,
+  XCircle,
+  ImageIcon,
+  CreditCard,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveFileUrl } from "@/lib/b2";
 
 // RPCs/tables for the "شروحات" module aren't in the generated types yet.
 const db = supabase as any;
@@ -92,6 +96,8 @@ export function TeachAdminPanel() {
 
   return (
     <div className="space-y-6">
+      <PointsRequestsPanel />
+
       <div className="grid gap-3 sm:grid-cols-4">
         <StatCard label="إجمالي مبيعات الكل" value={totals.gross} />
         <StatCard label="أرباحك الكلية من الطلبة المميزين" value={totals.adminCut} highlight />
@@ -467,5 +473,110 @@ function MiniStat({ label, value }: { label: string; value: number }) {
       <div className="text-[10px] text-foreground/60">{label}</div>
       <div className="font-display text-sm">{value.toLocaleString("ar-EG")}</div>
     </div>
+  );
+}
+
+/* ---------------- Pending points top-up requests ---------------- */
+
+type PointsRequest = {
+  id: string;
+  user_id: string;
+  points: number;
+  amount: number;
+  sender_phone: string;
+  proof_ref: string;
+  created_at: string;
+  profiles: { full_name: string | null; email: string | null } | null;
+};
+
+function PointsRequestsPanel() {
+  const [rows, setRows] = useState<PointsRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("points_requests")
+      .select("id,user_id,points,amount,sender_phone,proof_ref,created_at,profiles:user_id(full_name,email)")
+      .eq("status", "pending")
+      .order("created_at", { ascending: true });
+    setLoading(false);
+    if (error) return toast.error(error.message);
+    setRows((data as any[]) ?? []);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function viewProof(ref: string) {
+    const url = await resolveFileUrl(ref, "receipt", 600);
+    if (!url) return toast.error("تعذّر فتح الصورة");
+    window.open(url, "_blank");
+  }
+
+  async function decide(r: PointsRequest, approve: boolean) {
+    if (!approve && !confirm("متأكد إنك عايز ترفض الطلب ده؟")) return;
+    setBusyId(r.id);
+    const { error } = await db.rpc("points_request_review", { p_request: r.id, p_approve: approve });
+    setBusyId(null);
+    if (error) return toast.error(error.message);
+    toast.success(approve ? "اتضافت النقاط للطالب ✨" : "اترفض الطلب");
+    setRows((prev) => prev.filter((x) => x.id !== r.id));
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-6">
+        <Loader2 className="h-5 w-5 animate-spin text-accent" />
+      </div>
+    );
+  }
+
+  if (rows.length === 0) return null;
+
+  return (
+    <section className="cosmic-card overflow-hidden rounded-2xl">
+      <div className="flex items-center gap-2 border-b border-border bg-secondary/30 px-4 py-3 font-semibold">
+        <CreditCard className="h-4 w-4 text-accent" /> طلبات شراء نقاط مستنية ({rows.length})
+      </div>
+      <ul className="divide-y divide-border/60">
+        {rows.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+            <div>
+              <div className="font-medium">{r.profiles?.full_name ?? "—"}</div>
+              <div className="text-xs text-foreground/60">{r.profiles?.email}</div>
+              <div className="mt-1 text-xs text-foreground/70">
+                {r.points.toLocaleString("ar-EG")} نقطة · {r.amount.toLocaleString("ar-EG")} جنيه · حوّل من{" "}
+                <span dir="ltr">{r.sender_phone}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => viewProof(r.proof_ref)}
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1 text-xs font-semibold hover:border-accent"
+              >
+                <ImageIcon className="h-3.5 w-3.5" /> صورة التحويل
+              </button>
+              <button
+                onClick={() => decide(r, true)}
+                disabled={busyId === r.id}
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground disabled:opacity-60"
+              >
+                {busyId === r.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} موافقة
+              </button>
+              <button
+                onClick={() => decide(r, false)}
+                disabled={busyId === r.id}
+                className="inline-flex items-center gap-1 rounded-lg bg-destructive/15 px-3 py-1 text-xs font-semibold text-destructive hover:bg-destructive/25 disabled:opacity-60"
+              >
+                <XCircle className="h-3.5 w-3.5" /> رفض
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
