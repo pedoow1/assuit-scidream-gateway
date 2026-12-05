@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, ArrowLeft, Search, Star, Plus, X, Upload, Users, BookOpen, Copy } from "lucide-react";
-import { useAuth } from "@/lib/auth";
+import { Loader2, ArrowLeft, Search, Star, Plus, X, Upload, Users, BookOpen, Copy, LayoutDashboard } from "lucide-react";
+import { useAuth, isAdminRole } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadToB2 } from "@/lib/b2";
 import { StarsBackground } from "@/components/IntroSequence";
@@ -41,8 +41,9 @@ type Channel = {
 };
 
 function TeachPage() {
-  const { user, loading } = useAuth();
+  const { user, roles, loading } = useAuth();
   const navigate = useNavigate();
+  const isAdmin = isAdminRole(roles);
 
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("الكل");
@@ -52,11 +53,17 @@ function TeachPage() {
 
   const [balance, setBalance] = useState<number | null>(null);
   const [showTopUp, setShowTopUp] = useState(false);
+  const [hasMyChannel, setHasMyChannel] = useState(false);
 
   useEffect(() => {
     if (loading) return;
     if (!user) navigate({ to: "/auth" });
   }, [user, loading, navigate]);
+
+  useEffect(() => {
+    if (!user) return;
+    db.rpc("my_channel").then(({ data }: any) => setHasMyChannel(!!data));
+  }, [user]);
 
   const loadBalance = useCallback(async () => {
     if (!user) return;
@@ -103,6 +110,14 @@ function TeachPage() {
             <ArrowLeft className="h-4 w-4 rotate-180" /> الرجوع
           </Link>
           <div className="flex items-center gap-3">
+            {(hasMyChannel || isAdmin) && (
+              <Link
+                to="/teach-dashboard"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-accent"
+              >
+                <LayoutDashboard className="h-3.5 w-3.5" /> لوحتي
+              </Link>
+            )}
             <BookOpen className="h-5 w-5 text-accent" />
             <div className="font-display text-base font-semibold">شروحات</div>
             <Logo size={36} />
