@@ -14,6 +14,9 @@ import {
   Video,
   CheckCircle2,
   Star,
+  Users,
+  UserPlus,
+  Check,
 } from "lucide-react";
 import { useAuth, isAdminRole } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -56,6 +59,8 @@ type LectureListItem = {
 type Subject = { id: string; name_ar: string; department: string; year: number };
 type LinkRow = { label: string; url: string };
 type FileRow = { name: string; ref: string };
+type GroupItem = { id: string; name: string; description: string | null; member_count: number };
+type JoinReq = { id: string; user_id: string; name: string; avatar_url: string | null; created_at: string };
 
 function TeachDashboardPage() {
   const { user, roles, loading } = useAuth();
@@ -67,6 +72,10 @@ function TeachDashboardPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [fetching, setFetching] = useState(true);
   const [editing, setEditing] = useState<"new" | LectureListItem | null>(null);
+  const [groups, setGroups] = useState<GroupItem[]>([]);
+  const [groupsFetching, setGroupsFetching] = useState(true);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [requestsGroup, setRequestsGroup] = useState<GroupItem | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -76,6 +85,14 @@ function TeachDashboardPage() {
   const loadChannel = useCallback(async () => {
     const { data } = await db.rpc("my_channel");
     setChannel((data as Channel) ?? null);
+  }, []);
+
+  const loadGroups = useCallback(async (channelId: string) => {
+    setGroupsFetching(true);
+    const { data, error } = await db.rpc("teach_channel_groups", { p_channel: channelId });
+    setGroupsFetching(false);
+    if (error) return toast.error(error.message);
+    setGroups((data as GroupItem[]) ?? []);
   }, []);
 
   const loadLectures = useCallback(async () => {
@@ -94,6 +111,10 @@ function TeachDashboardPage() {
       .select("id,name_ar,department,year")
       .then(({ data }) => setSubjects((data as Subject[]) ?? []));
   }, [loadChannel, loadLectures]);
+
+  useEffect(() => {
+    if (channel) void loadGroups(channel.id);
+  }, [channel, loadGroups]);
 
   const subjectName = (id: string | null) => subjects.find((s) => s.id === id)?.name_ar ?? null;
 
@@ -146,6 +167,45 @@ function TeachDashboardPage() {
               >
                 <Plus className="h-4 w-4" /> محاضرة جديدة
               </button>
+            </div>
+
+            {/* جروبات القناة */}
+            <div className="cosmic-card mb-6 rounded-2xl p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 font-display text-base font-semibold">
+                  <Users className="h-4.5 w-4.5 text-accent" /> جروباتي
+                </div>
+                <button
+                  onClick={() => setShowCreateGroup(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-accent"
+                >
+                  <Plus className="h-3.5 w-3.5" /> جروب جديد
+                </button>
+              </div>
+              {groupsFetching ? (
+                <div className="mt-4 flex justify-center">
+                  <Loader2 className="h-5 w-5 animate-spin text-accent" />
+                </div>
+              ) : groups.length === 0 ? (
+                <p className="mt-3 text-center text-xs text-foreground/60">لسه مفيش جروبات، اعمل جروب عشان تدير طلابك.</p>
+              ) : (
+                <div className="mt-3 space-y-2">
+                  {groups.map((g) => (
+                    <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold">{g.name}</div>
+                        <div className="text-[11px] text-foreground/60">{g.member_count} عضو</div>
+                      </div>
+                      <button
+                        onClick={() => setRequestsGroup(g)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-accent/50 px-3 py-1 text-xs font-semibold text-accent hover:bg-accent/10"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" /> طلبات الانضمام
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {fetching ? (
@@ -211,6 +271,157 @@ function TeachDashboardPage() {
           }}
         />
       )}
+
+      {showCreateGroup && channel && (
+        <CreateGroupModal
+          onClose={() => setShowCreateGroup(false)}
+          onCreated={() => {
+            setShowCreateGroup(false);
+            void loadGroups(channel.id);
+          }}
+        />
+      )}
+
+      {requestsGroup && (
+        <JoinRequestsModal group={requestsGroup} onClose={() => setRequestsGroup(null)} onChanged={() => channel && loadGroups(channel.id)} />
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Create channel group ---------------- */
+
+function CreateGroupModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    if (!name.trim()) return toast.error("اكتب اسم الجروب");
+    setSaving(true);
+    const { error } = await db.rpc("teach_group_create", { p_name: name.trim(), p_description: description.trim() || null });
+    setSaving(false);
+    if (error) return toast.error(error.message);
+    toast.success("اتعمل الجروب ✨");
+    onCreated();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+      <div className="cosmic-card w-full max-w-md rounded-2xl p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-display text-lg">جروب جديد</h3>
+          <button onClick={onClose}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs text-foreground/70">اسم الجروب</label>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full rounded-xl border border-border bg-background/50 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-foreground/70">وصف (اختياري)</label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              className="w-full rounded-xl border border-border bg-background/50 px-3 py-2 text-sm"
+            />
+          </div>
+          <button
+            onClick={save}
+            disabled={saving}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-cosmic py-2.5 text-sm font-semibold text-primary-foreground shadow-rose disabled:opacity-60"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} إنشاء
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Group join requests ---------------- */
+
+function JoinRequestsModal({ group, onClose, onChanged }: { group: GroupItem; onClose: () => void; onChanged: () => void }) {
+  const [requests, setRequests] = useState<JoinReq[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoadingList(true);
+    const { data, error } = await db.rpc("group_join_requests_list", { p_group: group.id });
+    setLoadingList(false);
+    if (error) return toast.error(error.message);
+    setRequests((data as JoinReq[]) ?? []);
+  }, [group.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function review(r: JoinReq, approve: boolean) {
+    setBusyId(r.id);
+    const { error } = await db.rpc("group_join_request_review", { p_request: r.id, p_approve: approve });
+    setBusyId(null);
+    if (error) return toast.error(error.message);
+    setRequests((prev) => prev.filter((x) => x.id !== r.id));
+    onChanged();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+      <div className="cosmic-card max-h-[80vh] w-full max-w-md overflow-y-auto rounded-2xl p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-display text-lg">طلبات الانضمام — {group.name}</h3>
+          <button onClick={onClose}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {loadingList ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="h-5 w-5 animate-spin text-accent" />
+          </div>
+        ) : requests.length === 0 ? (
+          <p className="py-8 text-center text-xs text-foreground/60">مفيش طلبات انضمام مستنية دلوقتي.</p>
+        ) : (
+          <div className="space-y-2">
+            {requests.map((r) => (
+              <div key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-border/60 px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  {r.avatar_url ? (
+                    <img src={r.avatar_url} className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                  ) : (
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs">{r.name?.[0] ?? "؟"}</div>
+                  )}
+                  <span className="truncate text-sm font-semibold">{r.name}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    onClick={() => review(r, true)}
+                    disabled={busyId === r.id}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-60"
+                  >
+                    <Check className="h-3.5 w-3.5" /> قبول
+                  </button>
+                  <button
+                    onClick={() => review(r, false)}
+                    disabled={busyId === r.id}
+                    className="inline-flex items-center gap-1 rounded-lg bg-destructive/15 px-2.5 py-1 text-xs font-semibold text-destructive hover:bg-destructive/25 disabled:opacity-60"
+                  >
+                    <X className="h-3.5 w-3.5" /> رفض
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
