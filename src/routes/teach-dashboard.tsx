@@ -304,7 +304,7 @@ function LectureFormModal({
     if (!title.trim()) return toast.error("اكتب عنوان المحاضرة");
     if (!isFree && price <= 0) return toast.error("حدّد سعر بالنقاط أكبر من صفر، أو خليها مجانية");
     setSaving(true);
-    const { error } = await db.rpc("lecture_upsert", {
+    const { data: newId, error } = await db.rpc("lecture_upsert", {
       p_id: initial?.id ?? null,
       p_title: title.trim(),
       p_description: description.trim() || null,
@@ -320,6 +320,12 @@ function LectureFormModal({
     setSaving(false);
     if (error) return toast.error(error.message);
     toast.success(initial ? "اتحفظت التعديلات ✨" : "اتضافت المحاضرة ✨");
+    if (!initial && newId) {
+      // محاضرة جديدة (مش تعديل) — نبّه المتابعين، من غير ما نعطّل الحفظ لو الإشعار فشل
+      db.rpc("notify_lecture_followers", { p_lecture: newId }).then(({ error: e }: any) => {
+        if (e) console.warn("notify_lecture_followers:", e.message);
+      });
+    }
     onSaved();
   }
 
