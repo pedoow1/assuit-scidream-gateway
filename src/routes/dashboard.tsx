@@ -179,18 +179,20 @@ function Dashboard() {
               <div className="text-[10px] text-foreground/75">Dream Team</div>
             </div>
           </Link>
-          <div className="flex items-center gap-3">
-            <NotificationsBell userId={user?.id} />
+          <div className="flex min-w-0 shrink items-center gap-2 overflow-x-auto py-0.5 [-ms-overflow-style:none] [scrollbar-width:none] sm:gap-3 [&::-webkit-scrollbar]:hidden">
+            <div className="shrink-0">
+              <NotificationsBell userId={user?.id} />
+            </div>
             <Link
               to="/profile"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-xs hover:border-accent"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-4 py-1.5 text-xs hover:border-accent"
             >
               <UserCircle className="h-3.5 w-3.5" /> بروفايلي
             </Link>
             {isSubjectStaff && (
               <Link
                 to="/staff-dashboard"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-xs hover:border-accent"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-4 py-1.5 text-xs hover:border-accent"
               >
                 لوحة الدكتور
               </Link>
@@ -198,7 +200,7 @@ function Dashboard() {
             {isAdmin && (
               <Link
                 to="/admin"
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cosmic px-4 py-1.5 text-xs font-semibold text-primary-foreground shadow-rose"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-cosmic px-4 py-1.5 text-xs font-semibold text-primary-foreground shadow-rose"
               >
                 <ShieldCheck className="h-3.5 w-3.5" /> لوحة الأدمن
               </Link>
@@ -208,7 +210,7 @@ function Dashboard() {
                 await supabase.auth.signOut();
                 navigate({ to: "/" });
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-xs hover:border-accent"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-4 py-1.5 text-xs hover:border-accent"
             >
               <LogOut className="h-3.5 w-3.5" /> خروج
             </button>
