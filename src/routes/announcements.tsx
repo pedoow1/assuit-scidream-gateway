@@ -6,6 +6,7 @@ import { useAuth, isAdminRole } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { StarsBackground } from "@/components/IntroSequence";
 import { uploadToB2 } from "@/lib/b2";
+import { Linkify } from "@/components/Linkify";
 
 export const Route = createFileRoute("/announcements")({
   head: () => ({ meta: [{ title: "الإعلانات — Assuit SciDream" }] }),
@@ -287,7 +288,7 @@ function AnnouncementsPage() {
                       {a.pinned && <Pin className="h-3.5 w-3.5 text-accent" />}
                       <h3 className="font-display text-lg">{a.title}</h3>
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap text-sm text-foreground/75">{a.body}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-foreground/75"><Linkify text={a.body} /></p>
                     <div className="mt-2 text-[11px] text-foreground/75">
                       {new Date(a.created_at).toLocaleDateString("ar-EG")}
                     </div>
