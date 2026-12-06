@@ -181,7 +181,7 @@ function LectureViewModal({
 }) {
   useB2Urls();
   const { user, profile } = useAuth();
-  const watermarkText = profile?.full_name || user?.email || "طالب";
+  const watermarkText = user?.email || profile?.full_name || "طالب";
   const [data, setData] = useState<any | null | undefined>(undefined); // undefined = بيحمّل
   const [unlocking, setUnlocking] = useState(false);
 
