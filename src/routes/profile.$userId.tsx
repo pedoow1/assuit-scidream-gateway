@@ -11,6 +11,7 @@ import { sendFriendNotification } from "@/hooks/use-notifications";
 import { RatingBadge } from "@/components/RatingBadge";
 import { SummariesSection } from "@/components/SummariesSection";
 import { TeachChannelSection } from "@/components/TeachChannelSection";
+import { Linkify } from "@/components/Linkify";
 
 const db = supabase as any;
 
@@ -249,7 +250,7 @@ function PublicProfilePage() {
             </span>
           )}
 
-          {target.bio && <p className="mt-4 whitespace-pre-wrap text-sm text-foreground/75">{target.bio}</p>}
+          {target.bio && <p className="mt-4 whitespace-pre-wrap text-sm text-foreground/75"><Linkify text={target.bio} /></p>}
           {!target.bio && <p className="mt-4 text-sm text-foreground/40">من غير نبذة</p>}
 
           {!isOwnProfile && (
