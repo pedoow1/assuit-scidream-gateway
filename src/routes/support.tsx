@@ -5,6 +5,7 @@ import { ArrowRight, LifeBuoy, MessageCircle, Trash2, X } from "lucide-react";
 import { useAuth, isSuperAdminEmail } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { StarsBackground } from "@/components/IntroSequence";
+import { Linkify } from "@/components/Linkify";
 
 export const Route = createFileRoute("/support")({
   head: () => ({ meta: [{ title: "قسم الدعم — Assuit SciDream" }] }),
@@ -270,7 +271,7 @@ function SupportPage() {
                     <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[11px]">{catLabel(t.category)}</span>
                     <StatusBadge status={t.status} />
                   </div>
-                  <p className="mt-2 whitespace-pre-wrap text-sm text-foreground/85">{t.message}</p>
+                  <p className="mt-2 whitespace-pre-wrap text-sm text-foreground/85"><Linkify text={t.message} /></p>
                   <TicketImages paths={t.images} />
                   {t.admin_note && (
                     <div className="mt-3 rounded-xl border border-accent/30 bg-accent/5 p-3">
@@ -332,7 +333,7 @@ function AdminTicket({ t, onStatus, onNote, onDelete }: {
         <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[11px]">{catLabel(t.category)}</span>
         <StatusBadge status={t.status} />
       </div>
-      <p className="mt-2 whitespace-pre-wrap text-sm text-foreground/85">{t.message}</p>
+      <p className="mt-2 whitespace-pre-wrap text-sm text-foreground/85"><Linkify text={t.message} /></p>
       <TicketImages paths={t.images} />
       <p className="mt-2 text-[11px] text-foreground/50">{fmtDate(t.created_at)}</p>
 
