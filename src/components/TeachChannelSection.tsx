@@ -3,22 +3,16 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   BookOpen,
-  ClipboardList,
-  FileText,
-  Link as LinkIcon,
   Loader2,
   Lock,
   LayoutDashboard,
-  Star,
   X,
   Users,
   UserPlus,
   Clock,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { mu, useB2Urls } from "@/lib/b2";
-import { useAuth } from "@/lib/auth";
-import { ProtectedVideo } from "@/components/ProtectedVideo";
+import { LectureDetail, ShareLectureButton } from "@/components/LectureDetail";
 
 // RPCs/tables for the "شروحات" module aren't in the generated types yet.
 const db = supabase as any;
@@ -107,14 +101,22 @@ export function TeachChannelSection({ userId, own }: { userId: string; own: bool
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {lectures.map((l) => (
-            <button
+            <div
               key={l.id}
+              role="button"
+              tabIndex={0}
               onClick={() => setOpenId(l.id)}
-              className="cosmic-card flex flex-col gap-2 rounded-xl p-4 text-right transition hover:-translate-y-0.5 hover:shadow-glow"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") setOpenId(l.id);
+              }}
+              className="cosmic-card flex cursor-pointer flex-col gap-2 rounded-xl p-4 text-right transition hover:-translate-y-0.5 hover:shadow-glow"
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="font-semibold">{l.title}</span>
-                {!l.has_access && !l.is_free && <Lock className="h-4 w-4 shrink-0 text-foreground/50" />}
+                <div className="flex shrink-0 items-center gap-1">
+                  {!l.has_access && !l.is_free && <Lock className="h-4 w-4 text-foreground/50" />}
+                  <ShareLectureButton lectureId={l.id} title={l.title} />
+                </div>
               </div>
               <div className="flex flex-wrap gap-1.5 text-[11px] text-foreground/70">
                 {l.subject_name && <span className="rounded-full bg-secondary px-2 py-0.5">{l.subject_name}</span>}
@@ -127,7 +129,7 @@ export function TeachChannelSection({ userId, own }: { userId: string; own: bool
                   {l.is_free ? "مجانية" : `${l.price} نقطة`}
                 </span>
               </div>
-            </button>
+            </div>
           ))}
         </div>
       )}
@@ -179,132 +181,16 @@ function LectureViewModal({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  useB2Urls();
-  const { user, profile } = useAuth();
-  const watermarkText = user?.email || profile?.full_name || "طالب";
-  const [data, setData] = useState<any | null | undefined>(undefined); // undefined = بيحمّل
-  const [unlocking, setUnlocking] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data: d, error } = await db.rpc("lecture_detail", { p_lecture: lectureId });
-    if (error) {
-      toast.error(error.message);
-      setData(null);
-      return;
-    }
-    setData(d ?? null);
-  }, [lectureId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function unlock() {
-    setUnlocking(true);
-    const { error } = await db.rpc("lecture_unlock", { p_lecture: lectureId });
-    setUnlocking(false);
-    if (error) return toast.error(error.message);
-    toast.success("اتفتحت المحاضرة ✨");
-    await load();
-    onChanged();
-  }
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
       <div
-        className="cosmic-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-6"
+        className="cosmic-card relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="font-display text-lg">{data?.title ?? "..."}</h3>
-          <button onClick={onClose}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {data === undefined ? (
-          <div className="flex justify-center py-10">
-            <Loader2 className="h-6 w-6 animate-spin text-accent" />
-          </div>
-        ) : !data ? (
-          <p className="py-6 text-center text-sm text-foreground/70">تعذّر تحميل المحاضرة.</p>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap gap-1.5 text-[11px] text-foreground/70">
-              {data.channel?.title && <span className="rounded-full bg-secondary px-2 py-0.5">{data.channel.title}</span>}
-              {data.department && <span className="rounded-full bg-secondary px-2 py-0.5">{data.department}</span>}
-              {data.year && <span className="rounded-full bg-secondary px-2 py-0.5">السنة {data.year}</span>}
-            </div>
-            {data.description && <p className="text-sm text-foreground/80">{data.description}</p>}
-
-            {!data.has_access ? (
-              <div className="rounded-xl border border-accent/40 bg-accent/10 p-4 text-center">
-                <p className="mb-3 text-sm">
-                  المحاضرة دي بـ <strong>{data.price}</strong> نقطة
-                </p>
-                <button
-                  onClick={unlock}
-                  disabled={unlocking}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cosmic px-5 py-2 text-sm font-semibold text-primary-foreground shadow-rose disabled:opacity-60"
-                >
-                  {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Star className="h-4 w-4" />} افتح المحاضرة
-                </button>
-                <p className="mt-2 text-[11px] text-foreground/60">
-                  نقاطك مش كفاية؟ روح{" "}
-                  <Link to="/teach" className="text-accent hover:underline">
-                    شروحات
-                  </Link>{" "}
-                  وزوّد رصيدك.
-                </p>
-              </div>
-            ) : (
-              <>
-                {data.video_ref && (
-                  <ProtectedVideo key={data.video_ref} src={mu(data.video_ref)} watermarkText={watermarkText} />
-                )}
-                {(data.links ?? []).length > 0 && (
-                  <div className="space-y-1.5">
-                    {data.links.map((l: any) => (
-                      <a
-                        key={l.id}
-                        href={l.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:border-accent"
-                      >
-                        <LinkIcon className="h-4 w-4 text-accent" /> {l.label}
-                      </a>
-                    ))}
-                  </div>
-                )}
-                {(data.files ?? []).length > 0 && (
-                  <div className="space-y-1.5">
-                    {data.files.map((f: any) => (
-                      <a
-                        key={f.id}
-                        href={mu(f.file_ref)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:border-accent"
-                      >
-                        <FileText className="h-4 w-4 text-accent" /> {f.name}
-                      </a>
-                    ))}
-                  </div>
-                )}
-                {data.quiz_id && data.subject_id && (
-                  <Link
-                    to="/subjects/$subjectId/quizzes/$quizId"
-                    params={{ subjectId: data.subject_id, quizId: data.quiz_id }}
-                    className="flex items-center justify-center gap-1.5 rounded-full bg-gradient-cosmic px-4 py-2 text-sm font-semibold text-primary-foreground shadow-rose"
-                  >
-                    <ClipboardList className="h-4 w-4" /> ابدأ الاختبار
-                  </Link>
-                )}
-              </>
-            )}
-          </div>
-        )}
+        <button onClick={onClose} className="absolute left-4 top-4 z-10">
+          <X className="h-4 w-4" />
+        </button>
+        <LectureDetail lectureId={lectureId} onChanged={onChanged} />
       </div>
     </div>
   );
