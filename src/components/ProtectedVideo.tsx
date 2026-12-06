@@ -22,10 +22,10 @@ function fmt(t: number) {
 /**
  * بديل الـ <video> العادي لفيديوهات المحاضرات المدفوعة. فيه تحكم كامل من
  * عندنا (تشغيل/إيقاف، تقديم، صوت، سرعة، تكبير) من غير ما نستخدم زرار
- * "fullscreen" الأصلي بتاع المتصفح/الفيديو أبدًا — لأن الفول سكرين الأصلي
- * بياخد الفيديو برا الصفحة فعليًا والعلامة المائية (اللي هي عنصر منفصل جنبه)
- * بتختفي معاه. "التكبير" هنا شغله بـCSS جوّه نفس الصفحة بس (fixed تملى
- * الشاشة)، فالعلامة المائية فضلة جزء من نفس الفيديو دايمًا.
+ * "fullscreen" الأصلي بتاع الفيديو نفسه أبدًا — لأن الفول سكرين على الـ
+ * <video> لوحده بياخده برا الصفحة والعلامة المائية (عنصر منفصل جنبه) بتضيع
+ * معاه. بدل كده، زرار "التكبير" بيعمل fullscreen على الـ div اللي لافّ
+ * الفيديو والعلامة المائية سوا، فلما يتكبّر الاتنين بيتكبّروا مع بعض.
  * مفيش تحكم حقيقي في "الجودة" لأن مفيش غير نسخة واحدة مرفوعة من كل فيديو،
  * ومفيش منع فعلي لتسجيل الشاشة — ده مش ممكن تقنيًا 100% على الويب.
  */
@@ -39,6 +39,7 @@ export function ProtectedVideo({
   className?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const [spotIndex, setSpotIndex] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
@@ -57,20 +58,26 @@ export function ProtectedVideo({
     if (videoRef.current) videoRef.current.playbackRate = speed;
   }, [speed]);
 
-  // Esc يقفل وضع التكبير، ومنع سكرول الصفحة من ورا وهو متكبّر
+  // بنتابع حالة الفول سكرين الحقيقية (بتتغيّر برضه لو المستخدم خرج بزرار
+  // الرجوع أو بـEsc من غير ما يدوس زرارنا إحنا).
   useEffect(() => {
-    if (!maximized) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMaximized(false);
-    };
-    document.addEventListener("keydown", onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [maximized]);
+    const onChange = () => setMaximized(document.fullscreenElement === wrapperRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  async function toggleMaximize() {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await wrapperRef.current?.requestFullscreen();
+      }
+    } catch {
+      // بعض المتصفحات (زي سفاري آيفون) مش بتدعم fullscreen على عنصر عادي —
+      // مفيش حل تاني متاح في الحالة دي.
+    }
+  }
 
   function togglePlay() {
     const v = videoRef.current;
@@ -88,8 +95,9 @@ export function ProtectedVideo({
 
   return (
     <div
+      ref={wrapperRef}
       className={`relative overflow-hidden bg-black ${
-        maximized ? "fixed inset-0 z-[999] flex items-center justify-center rounded-none" : `rounded-xl ${className ?? ""}`
+        maximized ? "flex h-full w-full items-center justify-center rounded-none" : `rounded-xl ${className ?? ""}`
       }`}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -175,7 +183,7 @@ export function ProtectedVideo({
                 </div>
               )}
             </div>
-            <button onClick={() => setMaximized((m) => !m)} className="text-white">
+            <button onClick={toggleMaximize} className="text-white">
               {maximized ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>
           </div>
