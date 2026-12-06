@@ -3,10 +3,25 @@ import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { StarsBackground } from "@/components/IntroSequence";
 import { Logo } from "@/components/Logo";
+import { PENDING_REDIRECT_KEY } from "@/routes/lecture.$lectureId";
 
 export const Route = createFileRoute("/auth/callback")({
   component: AuthCallback,
 });
+
+// لو المستخدم جه من رابط محاضرة وهو مش مسجّل دخول، بنرجّعه بعد الدخول لنفس
+// الرابط بدل الداشبورد دايمًا.
+function afterLoginDestination(navigate: ReturnType<typeof useNavigate>) {
+  let redirect: string | null = null;
+  try {
+    redirect = localStorage.getItem(PENDING_REDIRECT_KEY);
+    if (redirect) localStorage.removeItem(PENDING_REDIRECT_KEY);
+  } catch {
+    // تجاهل
+  }
+  if (redirect) window.location.assign(redirect);
+  else navigate({ to: "/dashboard" });
+}
 
 function AuthCallback() {
   const navigate = useNavigate();
@@ -15,13 +30,13 @@ function AuthCallback() {
     // Supabase بيقرأ الـ hash تلقائياً لو استدعيت getSession
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
-        navigate({ to: "/dashboard" });
+        afterLoginDestination(navigate);
       } else {
         // لو مش لاقي session، استنى الـ onAuthStateChange
         const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
           if (event === "SIGNED_IN" && session) {
             sub.subscription.unsubscribe();
-            navigate({ to: "/dashboard" });
+            afterLoginDestination(navigate);
           }
         });
       }
