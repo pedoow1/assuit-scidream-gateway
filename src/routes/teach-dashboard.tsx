@@ -23,6 +23,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { uploadToB2 } from "@/lib/b2";
 import { StarsBackground } from "@/components/IntroSequence";
 import { Logo } from "@/components/Logo";
+import { ShareLectureButton } from "@/components/LectureDetail";
 
 // RPCs/tables for the "شروحات" module aren't in the generated types yet.
 const db = supabase as any;
@@ -233,6 +234,12 @@ function TeachDashboardPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      <ShareLectureButton
+                        lectureId={l.id}
+                        title={l.title}
+                        showLabel
+                        className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1 text-xs font-semibold hover:border-accent"
+                      />
                       <button
                         onClick={() => setEditing(l)}
                         className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1 text-xs font-semibold hover:border-accent"
