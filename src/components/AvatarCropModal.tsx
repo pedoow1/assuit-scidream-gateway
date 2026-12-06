@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { X, Check, ZoomIn } from "lucide-react";
+import { X, Check, ZoomIn, Loader2 } from "lucide-react";
 
 const BOX = 280; // حجم إطار الاقتصاص على الشاشة (px)
 const OUTPUT = 512; // حجم الصورة الناتجة (px)
@@ -9,6 +9,12 @@ const MAX_ZOOM = 3;
 /**
  * قبل رفع أي صورة بروفايل، بيوريك إطار دايري تقدر تكبّر/تصغّر وتسحب الصورة
  * جواه قبل ما تأكد، بدل ما الصورة تتطبّق زي ما هي من غير ما تتحكم فيها.
+ *
+ * مهم: المعاينة والتصدير بيترسموا من نفس الـ ImageBitmap وبنفس فنكشن
+ * الرسم بالظبط (بيفرقوا بس في حجم الكانفاس)، عشان الجزء اللي شايفه بالظبط
+ * وقت الاقتصاص هو نفسه اللي هيتصدّر — من غير ما نعتمد على <img> + CSS
+ * transform (اللي ممكن يختلف فيه تدوير الصورة بين العرض والتصدير حسب
+ * المتصفح وبيانات EXIF، وده اللي كان بيسبب ظهور جزء مختلف).
  */
 export function AvatarCropModal({
   file,
@@ -19,29 +25,57 @@ export function AvatarCropModal({
   onCancel: () => void;
   onConfirm: (blob: Blob) => void;
 }) {
-  const [imgUrl] = useState(() => URL.createObjectURL(file));
+  const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
   const [saving, setSaving] = useState(false);
-  const imgRef = useRef<HTMLImageElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
-  useEffect(() => () => URL.revokeObjectURL(imgUrl), [imgUrl]);
+  useEffect(() => {
+    let cancelled = false;
+    createImageBitmap(file)
+      .then((bmp) => {
+        if (!cancelled) setBitmap(bmp);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [file]);
 
-  // أصغر scale بيخلي الصورة تغطي الإطار بالكامل (object-fit: cover)
-  const baseScale = naturalSize ? Math.max(BOX / naturalSize.w, BOX / naturalSize.h) : 1;
-  const displayedW = naturalSize ? naturalSize.w * baseScale * zoom : BOX;
-  const displayedH = naturalSize ? naturalSize.h * baseScale * zoom : BOX;
+  const baseScale = bitmap ? Math.max(BOX / bitmap.width, BOX / bitmap.height) : 1;
+  const displayedW = bitmap ? bitmap.width * baseScale * zoom : BOX;
+  const displayedH = bitmap ? bitmap.height * baseScale * zoom : BOX;
   const maxOffsetX = Math.max(0, (displayedW - BOX) / 2);
   const maxOffsetY = Math.max(0, (displayedH - BOX) / 2);
 
-  function clamp(o: { x: number; y: number }) {
-    return {
-      x: Math.min(maxOffsetX, Math.max(-maxOffsetX, o.x)),
-      y: Math.min(maxOffsetY, Math.max(-maxOffsetY, o.y)),
-    };
+  function clamp(o: { x: number; y: number }, mx: number, my: number) {
+    return { x: Math.min(mx, Math.max(-mx, o.x)), y: Math.min(my, Math.max(-my, o.y)) };
   }
+
+  // فنكشن الرسم الموحّدة: بترسم على أي كانفاس بأي حجم (BOX للمعاينة،
+  // OUTPUT للتصدير) بنفس بالظبط نسبة الزوم والإزاحة.
+  function drawTo(canvas: HTMLCanvasElement, size: number, w: number, h: number, ox: number, oy: number) {
+    if (!bitmap) return;
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, size, size);
+    const ratio = size / BOX;
+    const left = size / 2 - (w * ratio) / 2 + ox * ratio;
+    const top = size / 2 - (h * ratio) / 2 + oy * ratio;
+    ctx.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height, left, top, w * ratio, h * ratio);
+  }
+
+  useEffect(() => {
+    if (canvasRef.current) drawTo(canvasRef.current, BOX, displayedW, displayedH, offset.x, offset.y);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bitmap, zoom, offset]);
 
   function onPointerDown(e: React.PointerEvent) {
     dragRef.current = { startX: e.clientX, startY: e.clientY, origX: offset.x, origY: offset.y };
@@ -51,7 +85,7 @@ export function AvatarCropModal({
     if (!dragRef.current) return;
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
-    setOffset(clamp({ x: dragRef.current.origX + dx, y: dragRef.current.origY + dy }));
+    setOffset(clamp({ x: dragRef.current.origX + dx, y: dragRef.current.origY + dy }, maxOffsetX, maxOffsetY));
   }
   function onPointerUp() {
     dragRef.current = null;
@@ -59,26 +93,19 @@ export function AvatarCropModal({
 
   function onZoomChange(z: number) {
     setZoom(z);
-    setOffset((o) => clamp(o));
+    const newDisplayedW = bitmap ? bitmap.width * baseScale * z : BOX;
+    const newDisplayedH = bitmap ? bitmap.height * baseScale * z : BOX;
+    const mx = Math.max(0, (newDisplayedW - BOX) / 2);
+    const my = Math.max(0, (newDisplayedH - BOX) / 2);
+    setOffset((o) => clamp(o, mx, my));
   }
 
-  async function confirm() {
-    const img = imgRef.current;
-    if (!img || !naturalSize) return;
+  function confirm() {
+    if (!bitmap) return;
     setSaving(true);
-    const canvas = document.createElement("canvas");
-    canvas.width = OUTPUT;
-    canvas.height = OUTPUT;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      setSaving(false);
-      return;
-    }
-    const ratio = OUTPUT / BOX;
-    const left = BOX / 2 - displayedW / 2 + offset.x;
-    const top = BOX / 2 - displayedH / 2 + offset.y;
-    ctx.drawImage(img, 0, 0, naturalSize.w, naturalSize.h, left * ratio, top * ratio, displayedW * ratio, displayedH * ratio);
-    canvas.toBlob(
+    const exportCanvas = document.createElement("canvas");
+    drawTo(exportCanvas, OUTPUT, displayedW, displayedH, offset.x, offset.y);
+    exportCanvas.toBlob(
       (blob) => {
         setSaving(false);
         if (blob) onConfirm(blob);
@@ -98,49 +125,48 @@ export function AvatarCropModal({
           </button>
         </div>
 
-        <div
-          className="mx-auto touch-none select-none overflow-hidden rounded-full bg-black"
-          style={{ width: BOX, height: BOX }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          <img
-            ref={imgRef}
-            src={imgUrl}
-            crossOrigin="anonymous"
-            draggable={false}
-            onLoad={(e) => setNaturalSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-            style={{
-              width: displayedW,
-              height: displayedH,
-              transform: `translate(${BOX / 2 - displayedW / 2 + offset.x}px, ${BOX / 2 - displayedH / 2 + offset.y}px)`,
-              maxWidth: "none",
-            }}
-          />
-        </div>
+        {loadError ? (
+          <p className="py-10 text-center text-xs text-destructive">تعذّر فتح الصورة دي، جرّب صورة تانية.</p>
+        ) : !bitmap ? (
+          <div className="flex justify-center py-10">
+            <Loader2 className="h-6 w-6 animate-spin text-accent" />
+          </div>
+        ) : (
+          <>
+            <canvas
+              ref={canvasRef}
+              width={BOX}
+              height={BOX}
+              style={{ width: BOX, height: BOX }}
+              className="mx-auto touch-none select-none rounded-full bg-black"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerUp}
+            />
 
-        <div className="mt-4 flex items-center gap-2">
-          <ZoomIn className="h-4 w-4 shrink-0 text-foreground/60" />
-          <input
-            type="range"
-            min={MIN_ZOOM}
-            max={MAX_ZOOM}
-            step={0.01}
-            value={zoom}
-            onChange={(e) => onZoomChange(Number(e.target.value))}
-            className="h-1 w-full cursor-pointer accent-accent"
-          />
-        </div>
+            <div className="mt-4 flex items-center gap-2">
+              <ZoomIn className="h-4 w-4 shrink-0 text-foreground/60" />
+              <input
+                type="range"
+                min={MIN_ZOOM}
+                max={MAX_ZOOM}
+                step={0.01}
+                value={zoom}
+                onChange={(e) => onZoomChange(Number(e.target.value))}
+                className="h-1 w-full cursor-pointer accent-accent"
+              />
+            </div>
 
-        <button
-          onClick={confirm}
-          disabled={saving || !naturalSize}
-          className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-cosmic py-2.5 text-sm font-semibold text-primary-foreground shadow-rose disabled:opacity-60"
-        >
-          <Check className="h-4 w-4" /> {saving ? "جاري الحفظ..." : "تم"}
-        </button>
+            <button
+              onClick={confirm}
+              disabled={saving}
+              className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-cosmic py-2.5 text-sm font-semibold text-primary-foreground shadow-rose disabled:opacity-60"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {saving ? "جاري الحفظ..." : "تم"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
