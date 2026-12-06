@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Gauge, Play, Pause, Volume2, VolumeX, Maximize, Minimize } from "lucide-react";
+import { Gauge, Play, Pause, Volume2, VolumeX, Maximize, Minimize, RotateCw, RotateCcw } from "lucide-react";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const SEEK_SECONDS = 5;
+const DOUBLE_TAP_MS = 300;
+const HIDE_CONTROLS_MS = 5000;
 
 // مواضع مختلفة للعلامة المائية (نص الشاشة لفوق شوية) بتتغيّر كل كام ثانية —
 // عشان لو حد صوّر الشاشة، الاسم يفضل ظاهر حتى لو حاول يقص جزء منه.
@@ -26,6 +29,9 @@ function fmt(t: number) {
  * <video> لوحده بياخده برا الصفحة والعلامة المائية (عنصر منفصل جنبه) بتضيع
  * معاه. بدل كده، زرار "التكبير" بيعمل fullscreen على الـ div اللي لافّ
  * الفيديو والعلامة المائية سوا، فلما يتكبّر الاتنين بيتكبّروا مع بعض.
+ * شريط التحكم بيختفي بعد 5 ثواني من غير حركة (لو الفيديو شغال) وبيرجع يظهر
+ * بأي دوسة/تحريك ماوس. دبل تاب في نص الشاشة الشمال = +5 ثواني قدام، دبل تاب
+ * في النص اليمين = -5 ثواني لورا (زي ما طلب بالظبط).
  * مفيش تحكم حقيقي في "الجودة" لأن مفيش غير نسخة واحدة مرفوعة من كل فيديو،
  * ومفيش منع فعلي لتسجيل الشاشة — ده مش ممكن تقنيًا 100% على الويب.
  */
@@ -48,6 +54,15 @@ export function ProtectedVideo({
   const [duration, setDuration] = useState(0);
   const [muted, setMuted] = useState(false);
   const [maximized, setMaximized] = useState(false);
+  const [showControls, setShowControls] = useState(true);
+  const [flash, setFlash] = useState<"left" | "right" | null>(null);
+
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tapTimerRef = useRef<{ left: ReturnType<typeof setTimeout> | null; right: ReturnType<typeof setTimeout> | null }>({
+    left: null,
+    right: null,
+  });
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setSpotIndex((i) => (i + 1) % WATERMARK_SPOTS.length), 7000);
@@ -65,6 +80,24 @@ export function ProtectedVideo({
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
+
+  // تنظيف المؤقتات لما الكومبوننت يتشال
+  useEffect(() => {
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (tapTimerRef.current.left) clearTimeout(tapTimerRef.current.left);
+      if (tapTimerRef.current.right) clearTimeout(tapTimerRef.current.right);
+    };
+  }, []);
+
+  function bumpControls() {
+    setShowControls(true);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    if (videoRef.current && !videoRef.current.paused) {
+      hideTimerRef.current = setTimeout(() => setShowControls(false), HIDE_CONTROLS_MS);
+    }
+  }
 
   async function toggleMaximize() {
     try {
@@ -86,11 +119,37 @@ export function ProtectedVideo({
     else v.pause();
   }
 
-  function seek(e: React.ChangeEvent<HTMLInputElement>) {
+  function seekBar(e: React.ChangeEvent<HTMLInputElement>) {
     const v = videoRef.current;
     if (!v) return;
     v.currentTime = Number(e.target.value);
     setCurrent(v.currentTime);
+  }
+
+  function seekBy(delta: number) {
+    const v = videoRef.current;
+    if (!v) return;
+    const max = duration || v.duration || Infinity;
+    v.currentTime = Math.min(Math.max(0, v.currentTime + delta), max);
+    setCurrent(v.currentTime);
+  }
+
+  function handleZoneTap(zone: "left" | "right") {
+    bumpControls();
+    if (tapTimerRef.current[zone]) {
+      // دوسة تانية جت بسرعة = دبل تاب
+      clearTimeout(tapTimerRef.current[zone]!);
+      tapTimerRef.current[zone] = null;
+      seekBy(zone === "left" ? SEEK_SECONDS : -SEEK_SECONDS);
+      setFlash(zone);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = setTimeout(() => setFlash(null), 500);
+    } else {
+      tapTimerRef.current[zone] = setTimeout(() => {
+        tapTimerRef.current[zone] = null;
+        togglePlay();
+      }, DOUBLE_TAP_MS);
+    }
   }
 
   return (
@@ -100,6 +159,7 @@ export function ProtectedVideo({
         maximized ? "flex h-full w-full items-center justify-center rounded-none" : `rounded-xl ${className ?? ""}`
       }`}
       onContextMenu={(e) => e.preventDefault()}
+      onMouseMove={bumpControls}
     >
       <video
         ref={videoRef}
@@ -107,9 +167,15 @@ export function ProtectedVideo({
         playsInline
         disablePictureInPicture
         controlsList="nodownload noplaybackrate noremoteplayback"
-        onClick={togglePlay}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPlay={() => {
+          setPlaying(true);
+          bumpControls();
+        }}
+        onPause={() => {
+          setPlaying(false);
+          setShowControls(true);
+          if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+        }}
         onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onRateChange={() => {
@@ -121,6 +187,18 @@ export function ProtectedVideo({
         className={maximized ? "max-h-full max-w-full" : "w-full rounded-xl bg-black"}
       />
 
+      {/* مناطق الدبل تاب: الشمال بيقدّم 5 ثواني، اليمين بيرجّع 5 ثواني */}
+      <div className="absolute inset-y-0 left-0 w-1/2" onClick={() => handleZoneTap("left")} />
+      <div className="absolute inset-y-0 right-0 w-1/2" onClick={() => handleZoneTap("right")} />
+
+      {flash && (
+        <div className={`pointer-events-none absolute inset-y-0 flex w-1/2 items-center justify-center ${flash === "left" ? "left-0" : "right-0"}`}>
+          <div className="flex items-center gap-1 rounded-full bg-black/60 px-3 py-2 text-xs font-semibold text-white">
+            {flash === "left" ? <RotateCw className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />} {SEEK_SECONDS} ثواني
+          </div>
+        </div>
+      )}
+
       {/* العلامة المائية */}
       <div
         className="pointer-events-none absolute -translate-x-1/2 select-none text-sm font-semibold text-white/35 transition-all duration-1000"
@@ -129,14 +207,19 @@ export function ProtectedVideo({
         {watermarkText}
       </div>
 
-      {/* شريط التحكم بتاعنا (مفيش زرار فول سكرين أصلي خالص) */}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-2.5 pb-2 pt-6">
+      {/* شريط التحكم بتاعنا (مفيش زرار فول سكرين أصلي خالص)، بيختفي بعد 5 ثواني سكون */}
+      <div
+        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-2.5 pb-2 pt-6 transition-opacity duration-300 ${
+          showControls ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
         <input
           type="range"
           min={0}
           max={duration || 0}
           value={current}
-          onChange={seek}
+          onChange={seekBar}
+          onPointerDown={bumpControls}
           className="h-1 w-full cursor-pointer accent-accent"
         />
         <div className="mt-1.5 flex items-center justify-between gap-2">
