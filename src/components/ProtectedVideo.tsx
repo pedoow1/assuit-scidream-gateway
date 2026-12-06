@@ -8,16 +8,18 @@ const HIDE_CONTROLS_MS = 5000;
 
 // مواضع مختلفة للعلامة المائية بتغطي الشاشة كلها (فوق، نص، تحت) وبتتغيّر كل
 // كام ثانية — عشان لو حد صوّر الشاشة أو المحاضرة اتسربت، الاسم يفضل ظاهر
-// حتى لو حاول يقصّ أو يغطي جزء من الصورة.
-const WATERMARK_SPOTS = [
-  { top: "10%", left: "25%" },
-  { top: "10%", left: "75%" },
-  { top: "30%", left: "50%" },
-  { top: "45%", left: "20%" },
-  { top: "45%", left: "80%" },
-  { top: "65%", left: "50%" },
-  { top: "80%", left: "30%" },
-  { top: "80%", left: "70%" },
+// حتى لو حاول يقصّ أو يغطي جزء من الصورة. كل موضع معمول بمحاذاة شمال/نص/يمين
+// (مش نص الشاشة مع centering دايمًا) عشان النص (زي إيميل طويل) ميتقطعش
+// من حافة الشاشة أبدًا.
+const WATERMARK_SPOTS: { top: string; align: "left" | "center" | "right" }[] = [
+  { top: "10%", align: "left" },
+  { top: "10%", align: "right" },
+  { top: "30%", align: "center" },
+  { top: "45%", align: "left" },
+  { top: "45%", align: "right" },
+  { top: "65%", align: "center" },
+  { top: "80%", align: "left" },
+  { top: "80%", align: "right" },
 ];
 
 function fmt(t: number) {
@@ -206,8 +208,15 @@ export function ProtectedVideo({
 
       {/* العلامة المائية */}
       <div
-        className="pointer-events-none absolute -translate-x-1/2 select-none text-sm font-semibold text-white/35 transition-all duration-1000"
-        style={{ top: WATERMARK_SPOTS[spotIndex].top, left: WATERMARK_SPOTS[spotIndex].left, textShadow: "0 0 6px rgba(0,0,0,0.5)" }}
+        className={`pointer-events-none absolute select-none whitespace-nowrap text-sm font-semibold text-white/35 transition-all duration-1000 ${
+          WATERMARK_SPOTS[spotIndex].align === "center" ? "left-1/2 -translate-x-1/2" : ""
+        }`}
+        style={{
+          top: WATERMARK_SPOTS[spotIndex].top,
+          left: WATERMARK_SPOTS[spotIndex].align === "left" ? "4%" : undefined,
+          right: WATERMARK_SPOTS[spotIndex].align === "right" ? "4%" : undefined,
+          textShadow: "0 0 6px rgba(0,0,0,0.5)",
+        }}
       >
         {watermarkText}
       </div>
