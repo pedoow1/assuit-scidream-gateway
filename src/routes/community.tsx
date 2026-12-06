@@ -9,6 +9,7 @@ import { useAuth, isAdminRole } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadToB2, mu, useB2Urls } from "@/lib/b2";
 import { StarsBackground } from "@/components/IntroSequence";
+import { Linkify } from "@/components/Linkify";
 
 export const Route = createFileRoute("/community")({
   head: () => ({ meta: [{ title: "المنشورات — Assuit SciDream" }] }),
@@ -286,7 +287,7 @@ function PostCard({ post, isAdmin, onReact, onSave, onFollow, onPin, onDelete, o
 
       {post.body && (
         <div className="mt-2.5">
-          <p className={`whitespace-pre-wrap text-sm leading-7 ${!expanded && long ? "line-clamp-6" : ""}`}>{post.body}</p>
+          <p className={`whitespace-pre-wrap text-sm leading-7 ${!expanded && long ? "line-clamp-6" : ""}`}><Linkify text={post.body} /></p>
           {long && !expanded && <button onClick={() => setExpanded(true)} className="mt-1 text-xs font-semibold text-accent">عرض المزيد</button>}
         </div>
       )}
@@ -497,7 +498,7 @@ function CommentsModal({ post, onClose, onCountChange }: { post: Post; onClose: 
                   <span className="text-xs font-semibold">{c.author.name}</span>
                   {c.author.subject_role_label && <span className="text-[10px] text-foreground/50">({c.author.subject_role_label})</span>}
                 </div>
-                <p className="mt-0.5 whitespace-pre-wrap text-sm">{c.body}</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-sm"><Linkify text={c.body} /></p>
                 <div className="mt-1 flex items-center gap-2 text-[10px] text-foreground/45">
                   <span>{ago(c.created_at)}</span>
                   {c.mine && <button onClick={() => del(c.id)} className="text-destructive">حذف</button>}
@@ -571,7 +572,7 @@ function ReportsModal({ reports, onClose, onDismiss, onDelete }: { reports: Repo
         ) : reports.map((r) => (
           <div key={r.post.id} className="mb-3 rounded-xl border border-border/60 p-3">
             <p className="text-xs text-foreground/60">{r.count} بلاغ · {r.post.author.name}</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm">{r.post.body}</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm"><Linkify text={r.post.body} /></p>
             <div className="mt-1.5 space-y-0.5">
               {r.reports.slice(0, 4).map((rep) => (
                 <p key={rep.id} className="text-[11px] text-foreground/50">— {rep.reporter}{rep.reason ? `: ${rep.reason}` : ""}</p>
