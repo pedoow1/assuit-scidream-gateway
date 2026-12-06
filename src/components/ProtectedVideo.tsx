@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Gauge } from "lucide-react";
+import { Gauge, Play, Pause, Volume2, VolumeX, Maximize, Minimize } from "lucide-react";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
@@ -12,12 +12,21 @@ const WATERMARK_SPOTS = [
   { top: "14%", left: "50%" },
 ];
 
+function fmt(t: number) {
+  if (!Number.isFinite(t)) return "0:00";
+  const m = Math.floor(t / 60);
+  const s = Math.floor(t % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 /**
- * بديل الـ <video> العادي لفيديوهات المحاضرات المدفوعة: نفس التشغيل العادي
- * (زي فيديوهات المنشورات بالظبط)، بس مع علامة مائية شفافة باسم اللي بيشوف
- * الفيديو (مش اللي عمله) عشان لو اتسرّب نعرف طلع منين، وتحكم في سرعة
- * التشغيل. مفيش تحكم حقيقي في "الجودة" لأن مفيش غير نسخة واحدة مرفوعة من كل
- * فيديو — التحكم في الجودة محتاج رفع أكتر من نسخة (مهمة منفصلة لو عايزها).
+ * بديل الـ <video> العادي لفيديوهات المحاضرات المدفوعة. فيه تحكم كامل من
+ * عندنا (تشغيل/إيقاف، تقديم، صوت، سرعة، تكبير) من غير ما نستخدم زرار
+ * "fullscreen" الأصلي بتاع المتصفح/الفيديو أبدًا — لأن الفول سكرين الأصلي
+ * بياخد الفيديو برا الصفحة فعليًا والعلامة المائية (اللي هي عنصر منفصل جنبه)
+ * بتختفي معاه. "التكبير" هنا شغله بـCSS جوّه نفس الصفحة بس (fixed تملى
+ * الشاشة)، فالعلامة المائية فضلة جزء من نفس الفيديو دايمًا.
+ * مفيش تحكم حقيقي في "الجودة" لأن مفيش غير نسخة واحدة مرفوعة من كل فيديو،
  * ومفيش منع فعلي لتسجيل الشاشة — ده مش ممكن تقنيًا 100% على الويب.
  */
 export function ProtectedVideo({
@@ -33,6 +42,11 @@ export function ProtectedVideo({
   const [spotIndex, setSpotIndex] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => setSpotIndex((i) => (i + 1) % WATERMARK_SPOTS.length), 7000);
@@ -43,21 +57,60 @@ export function ProtectedVideo({
     if (videoRef.current) videoRef.current.playbackRate = speed;
   }, [speed]);
 
+  // Esc يقفل وضع التكبير، ومنع سكرول الصفحة من ورا وهو متكبّر
+  useEffect(() => {
+    if (!maximized) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMaximized(false);
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [maximized]);
+
+  function togglePlay() {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) void v.play();
+    else v.pause();
+  }
+
+  function seek(e: React.ChangeEvent<HTMLInputElement>) {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = Number(e.target.value);
+    setCurrent(v.currentTime);
+  }
+
   return (
-    <div className={`relative overflow-hidden rounded-xl bg-black ${className ?? ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <div
+      className={`relative overflow-hidden bg-black ${
+        maximized ? "fixed inset-0 z-[999] flex items-center justify-center rounded-none" : `rounded-xl ${className ?? ""}`
+      }`}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <video
         ref={videoRef}
         src={src}
-        controls
-        controlsList="nodownload noplaybackrate noremoteplayback"
+        playsInline
         disablePictureInPicture
+        controlsList="nodownload noplaybackrate noremoteplayback"
+        onClick={togglePlay}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onRateChange={() => {
           // لو المتصفح رجّع السرعة لـ1 من غير ما نطلب، نرجّع اختيارنا تاني.
           if (videoRef.current && Math.abs(videoRef.current.playbackRate - speed) > 0.01) {
             videoRef.current.playbackRate = speed;
           }
         }}
-        className="w-full rounded-xl bg-black"
+        className={maximized ? "max-h-full max-w-full" : "w-full rounded-xl bg-black"}
       />
 
       {/* العلامة المائية */}
@@ -68,30 +121,65 @@ export function ProtectedVideo({
         {watermarkText}
       </div>
 
-      {/* زرار السرعة الخاص بينا (بدل زرار السرعة الافتراضي اللي قفلناه فوق) */}
-      <div className="absolute bottom-2 left-2">
-        <button
-          onClick={() => setShowSpeedMenu((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur hover:bg-black/80"
-        >
-          <Gauge className="h-3 w-3" /> {speed}x
-        </button>
-        {showSpeedMenu && (
-          <div className="mt-1 flex flex-col overflow-hidden rounded-lg bg-black/85 backdrop-blur">
-            {SPEEDS.map((s) => (
-              <button
-                key={s}
-                onClick={() => {
-                  setSpeed(s);
-                  setShowSpeedMenu(false);
-                }}
-                className={`px-3 py-1.5 text-right text-[11px] hover:bg-white/10 ${s === speed ? "text-accent" : "text-white"}`}
-              >
-                {s}x
-              </button>
-            ))}
+      {/* شريط التحكم بتاعنا (مفيش زرار فول سكرين أصلي خالص) */}
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-2.5 pb-2 pt-6">
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          value={current}
+          onChange={seek}
+          className="h-1 w-full cursor-pointer accent-accent"
+        />
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button onClick={togglePlay} className="text-white">
+              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            </button>
+            <button
+              onClick={() => {
+                const v = videoRef.current;
+                if (v) v.muted = !v.muted;
+                setMuted((m) => !m);
+              }}
+              className="text-white"
+            >
+              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+            <span className="text-[11px] text-white/80">
+              {fmt(current)} / {fmt(duration)}
+            </span>
           </div>
-        )}
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <button
+                onClick={() => setShowSpeedMenu((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white"
+              >
+                <Gauge className="h-3 w-3" /> {speed}x
+              </button>
+              {showSpeedMenu && (
+                <div className="absolute bottom-full right-0 mb-1 flex flex-col overflow-hidden rounded-lg bg-black/90 backdrop-blur">
+                  {SPEEDS.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => {
+                        setSpeed(s);
+                        setShowSpeedMenu(false);
+                      }}
+                      className={`px-3 py-1.5 text-right text-[11px] hover:bg-white/10 ${s === speed ? "text-accent" : "text-white"}`}
+                    >
+                      {s}x
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button onClick={() => setMaximized((m) => !m)} className="text-white">
+              {maximized ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
