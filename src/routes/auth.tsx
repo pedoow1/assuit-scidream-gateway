@@ -5,6 +5,20 @@ import { supabase } from "@/integrations/supabase/client";
 import { StarsBackground } from "@/components/IntroSequence";
 import { Logo } from "@/components/Logo";
 import { ArrowLeft, LogIn, MessageCircle } from "lucide-react";
+import { PENDING_REDIRECT_KEY } from "@/routes/lecture.$lectureId";
+
+function pendingRedirectOrDashboard(): string {
+  try {
+    const url = localStorage.getItem(PENDING_REDIRECT_KEY);
+    if (url) {
+      localStorage.removeItem(PENDING_REDIRECT_KEY);
+      return url;
+    }
+  } catch {
+    // تجاهل
+  }
+  return "/dashboard";
+}
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -31,8 +45,11 @@ function AuthPage() {
       .then(({ data }) => {
         if (!active) return;
         window.clearTimeout(timer);
-        if (data.session) navigate({ to: "/dashboard" });
-        else setChecking(false);
+        if (data.session) {
+          const redirect = pendingRedirectOrDashboard();
+          if (redirect === "/dashboard") navigate({ to: "/dashboard" });
+          else window.location.assign(redirect);
+        } else setChecking(false);
       })
       .catch((error) => {
         console.error("[auth] session check failed", error);
