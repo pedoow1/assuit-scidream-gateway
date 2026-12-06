@@ -15,6 +15,7 @@ import { uploadToB2 } from "@/lib/b2";
 import { RatingBadge } from "@/components/RatingBadge";
 import { SummariesSection } from "@/components/SummariesSection";
 import { TeachChannelSection } from "@/components/TeachChannelSection";
+import { AvatarCropModal } from "@/components/AvatarCropModal";
 
 const db = supabase as any;
 
@@ -31,6 +32,7 @@ function MyProfilePage() {
   const [bio, setBio] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   const [requests, setRequests] = useState<
     { request_id: string; sender_id: string; full_name: string; avatar_url: string | null }[]
@@ -169,11 +171,22 @@ function MyProfilePage() {
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) void uploadAvatar(f);
+                  if (f) setCropFile(f);
                   e.target.value = "";
                 }}
               />
             </div>
+
+            {cropFile && (
+              <AvatarCropModal
+                file={cropFile}
+                onCancel={() => setCropFile(null)}
+                onConfirm={(blob) => {
+                  setCropFile(null);
+                  void uploadAvatar(new File([blob], cropFile.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }));
+                }}
+              />
+            )}
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <h1 className="font-display text-2xl">{profile?.full_name}</h1>
