@@ -17,10 +17,11 @@ import {
   Users,
   UserPlus,
   Check,
+  Image as ImageIcon,
 } from "lucide-react";
 import { useAuth, isAdminRole } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
-import { uploadToB2 } from "@/lib/b2";
+import { uploadToB2, mu } from "@/lib/b2";
 import { StarsBackground } from "@/components/IntroSequence";
 import { Logo } from "@/components/Logo";
 import { ShareLectureButton } from "@/components/LectureDetail";
@@ -56,6 +57,7 @@ type LectureListItem = {
   subject_id: string | null;
   created_at: string;
   buyers: number;
+  cover_ref: string | null;
 };
 type Subject = { id: string; name_ar: string; department: string; year: number };
 type LinkRow = { label: string; url: string };
@@ -219,7 +221,15 @@ function TeachDashboardPage() {
               <div className="space-y-3">
                 {lectures.map((l) => (
                   <div key={l.id} className="cosmic-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
-                    <div className="min-w-0">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {l.cover_ref ? (
+                        <img src={mu(l.cover_ref)} className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                      ) : (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-secondary">
+                          <ImageIcon className="h-5 w-5 text-foreground/40" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
                       <div className="font-semibold">{l.title}</div>
                       <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-foreground/70">
                         <span className="rounded-full bg-secondary px-2 py-0.5">{l.department ?? "—"}</span>
@@ -231,6 +241,7 @@ function TeachDashboardPage() {
                           {l.is_free ? "مجانية" : `${l.price} نقطة`}
                         </span>
                         <span className="rounded-full bg-secondary px-2 py-0.5">{l.buyers} اشترك/دفع</span>
+                      </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -457,6 +468,8 @@ function LectureFormModal({
   const [price, setPrice] = useState(initial?.price ?? 0);
   const [videoRef, setVideoRef] = useState<string | null>(null);
   const [videoUploading, setVideoUploading] = useState(false);
+  const [coverRef, setCoverRef] = useState<string | null>(null);
+  const [coverUploading, setCoverUploading] = useState(false);
   const [links, setLinks] = useState<LinkRow[]>([]);
   const [files, setFiles] = useState<FileRow[]>([]);
   const [fileUploading, setFileUploading] = useState(false);
@@ -470,6 +483,7 @@ function LectureFormModal({
       if (error || !data) return toast.error(error?.message ?? "تعذّر تحميل المحاضرة");
       setDescription(data.description ?? "");
       setVideoRef(data.video_ref ?? null);
+      setCoverRef(data.cover_ref ?? null);
       setLinks((data.links ?? []).map((l: any) => ({ label: l.label, url: l.url })));
       setFiles((data.files ?? []).map((f: any) => ({ name: f.name, ref: f.file_ref })));
     })();
@@ -491,6 +505,18 @@ function LectureFormModal({
       toast.error(e?.message ?? "فشل رفع الفيديو");
     }
     setVideoUploading(false);
+  }
+
+  async function onPickCover(f: File | null) {
+    if (!f || !user) return;
+    setCoverUploading(true);
+    try {
+      const { ref } = await uploadToB2("lecture-media", user.id, f);
+      setCoverRef(ref);
+    } catch (e: any) {
+      toast.error(e?.message ?? "فشل رفع الصورة");
+    }
+    setCoverUploading(false);
   }
 
   async function onPickFile(f: File | null) {
@@ -534,6 +560,7 @@ function LectureFormModal({
       p_price: isFree ? 0 : price,
       p_links: links.filter((l) => l.label.trim() && l.url.trim()),
       p_files: files.map((f) => ({ name: f.name, ref: f.ref })),
+      p_cover_ref: coverRef,
     });
     setSaving(false);
     if (error) return toast.error(error.message);
@@ -657,6 +684,24 @@ function LectureFormModal({
                   className="w-32 rounded-xl border border-border bg-background/50 px-3 py-1.5 text-sm"
                 />
               )}
+            </div>
+
+            {/* Cover image */}
+            <div>
+              <label className="mb-1 block text-xs text-foreground/70">صورة الغلاف (اختياري)</label>
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-border/60 p-4 hover:border-accent">
+                {coverUploading ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-accent" />
+                ) : coverRef ? (
+                  <img src={mu(coverRef)} className="h-10 w-10 rounded-lg object-cover" />
+                ) : (
+                  <ImageIcon className="h-5 w-5 text-foreground/70" />
+                )}
+                <span className="text-xs text-foreground/70">
+                  {coverUploading ? "جاري الرفع..." : coverRef ? "الصورة مرفوعة — دوس لتغييرها" : "اضغط لرفع صورة غلاف"}
+                </span>
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => onPickCover(e.target.files?.[0] ?? null)} />
+              </label>
             </div>
 
             {/* Video */}
