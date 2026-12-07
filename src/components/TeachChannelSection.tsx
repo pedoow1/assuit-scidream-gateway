@@ -12,6 +12,7 @@ import {
   Clock,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { mu, useB2Urls } from "@/lib/b2";
 import { LectureDetail, ShareLectureButton } from "@/components/LectureDetail";
 
 // RPCs/tables for the "شروحات" module aren't in the generated types yet.
@@ -27,11 +28,13 @@ type LectureItem = {
   is_free: boolean;
   price: number;
   has_access: boolean;
+  cover_ref: string | null;
 };
 type GroupItem = { id: string; name: string; description: string | null; member_count: number; joined: boolean; pending: boolean };
 
 /** قسم "شروحاتي" (لو بروفايلك) أو "شروحات فلان" (لو بروفايل حد تاني) — بيظهر بس لو عنده قناة شروحات مفعّلة. */
 export function TeachChannelSection({ userId, own }: { userId: string; own: boolean }) {
+  useB2Urls();
   const [channel, setChannel] = useState<Channel | null | undefined>(undefined); // undefined = لسه بيحمّل
   const [lectures, setLectures] = useState<LectureItem[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -111,6 +114,7 @@ export function TeachChannelSection({ userId, own }: { userId: string; own: bool
               }}
               className="cosmic-card flex cursor-pointer flex-col gap-2 rounded-xl p-4 text-right transition hover:-translate-y-0.5 hover:shadow-glow"
             >
+              {l.cover_ref && <img src={mu(l.cover_ref)} className="-mx-4 -mt-4 mb-1 h-28 w-[calc(100%+2rem)] rounded-t-xl object-cover" />}
               <div className="flex items-start justify-between gap-2">
                 <span className="font-semibold">{l.title}</span>
                 <div className="flex shrink-0 items-center gap-1">
