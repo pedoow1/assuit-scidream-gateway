@@ -18,6 +18,7 @@ import {
   UserPlus,
   Check,
   Image as ImageIcon,
+  Settings,
 } from "lucide-react";
 import { useAuth, isAdminRole } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -45,7 +46,7 @@ const DEPARTMENTS = [
 ];
 const YEARS = [1, 2, 3, 4];
 
-type Channel = { id: string; title: string; department: string | null; cut_percent: number; active: boolean };
+type Channel = { id: string; title: string; bio: string | null; department: string | null; cut_percent: number; active: boolean };
 type LectureListItem = {
   id: string;
   title: string;
@@ -78,6 +79,7 @@ function TeachDashboardPage() {
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [groupsFetching, setGroupsFetching] = useState(true);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [showChannelSettings, setShowChannelSettings] = useState(false);
   const [requestsGroup, setRequestsGroup] = useState<GroupItem | null>(null);
 
   useEffect(() => {
@@ -164,12 +166,20 @@ function TeachDashboardPage() {
                   {channel?.department ?? "بدون قسم"} · نسبتك من المبيعات {channel?.cut_percent ?? 75}%
                 </div>
               </div>
-              <button
-                onClick={() => setEditing("new")}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cosmic px-4 py-2 text-sm font-semibold text-primary-foreground shadow-rose"
-              >
-                <Plus className="h-4 w-4" /> محاضرة جديدة
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowChannelSettings(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:border-accent"
+                >
+                  <Settings className="h-4 w-4" /> إعدادات القناة
+                </button>
+                <button
+                  onClick={() => setEditing("new")}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-cosmic px-4 py-2 text-sm font-semibold text-primary-foreground shadow-rose"
+                >
+                  <Plus className="h-4 w-4" /> محاضرة جديدة
+                </button>
+              </div>
             </div>
 
             {/* جروبات القناة */}
@@ -303,6 +313,89 @@ function TeachDashboardPage() {
       {requestsGroup && (
         <JoinRequestsModal group={requestsGroup} onClose={() => setRequestsGroup(null)} onChanged={() => channel && loadGroups(channel.id)} />
       )}
+
+      {showChannelSettings && channel && (
+        <ChannelSettingsModal
+          channel={channel}
+          onClose={() => setShowChannelSettings(false)}
+          onSaved={() => {
+            setShowChannelSettings(false);
+            void loadChannel();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Channel self-service settings ---------------- */
+
+function ChannelSettingsModal({ channel, onClose, onSaved }: { channel: Channel; onClose: () => void; onSaved: () => void }) {
+  const [title, setTitle] = useState(channel.title);
+  const [bio, setBio] = useState(channel.bio ?? "");
+  const [department, setDepartment] = useState(channel.department ?? "");
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    if (!title.trim()) return toast.error("اكتب اسم القناة");
+    setSaving(true);
+    const { error } = await db.rpc("teach_channel_update_self", {
+      p_title: title.trim(),
+      p_bio: bio.trim() || null,
+      p_department: department.trim() || null,
+    });
+    setSaving(false);
+    if (error) return toast.error(error.message);
+    toast.success("اتحفظت إعدادات القناة ✨");
+    onSaved();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+      <div className="cosmic-card w-full max-w-md rounded-2xl p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-display text-lg">إعدادات القناة</h3>
+          <button onClick={onClose}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs text-foreground/70">اسم القناة</label>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full rounded-xl border border-border bg-background/50 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-foreground/70">القسم</label>
+            <input
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              placeholder="مثلاً: علوم"
+              className="w-full rounded-xl border border-border bg-background/50 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-foreground/70">نبذة عن القناة (اختياري)</label>
+            <textarea
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              rows={3}
+              className="w-full rounded-xl border border-border bg-background/50 px-3 py-2 text-sm"
+            />
+          </div>
+          <p className="text-[11px] text-foreground/50">نسبتك من المبيعات وتفعيل القناة بيد السوبر أدمن بس.</p>
+          <button
+            onClick={save}
+            disabled={saving}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-cosmic py-2.5 text-sm font-semibold text-primary-foreground shadow-rose disabled:opacity-60"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} حفظ
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
